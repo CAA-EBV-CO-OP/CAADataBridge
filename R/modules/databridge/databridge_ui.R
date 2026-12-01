@@ -1,5 +1,6 @@
 # CAADataBridge (CValR Column Mapper)
 # Copyright (C) 2025-2026 CAA-EBV-CO-OP and the CAADataBridge contributors.
+# Part of OSASI, the Open Source Appraisal Software Initiative (https://osasi.org).
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Free software under the GNU AGPL v3 (or later); distributed WITHOUT ANY WARRANTY.
 # Additional terms under AGPL Section 7(b)/(c) (preserved attribution, no misrepresentation
@@ -1048,17 +1049,18 @@ databridge_ui_content <- function(ns) {
               tags$br(),
               tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge",
                      target = "_blank",
+                     rel = "noopener noreferrer",
                      "GitHub Repository"),
               tags$br(),
               "Built on CAADataBridge, an OSASI project - ",
-              tags$a(href = "https://osasi.org", target = "_blank", "osasi.org"),
+              tags$a(href = "https://osasi.org", target = "_blank", rel = "noopener noreferrer", "osasi.org"),
               tags$br(),
               "Free software under the ",
               tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge/blob/main/LICENSE",
-                     target = "_blank", "GNU AGPL v3"),
+                     target = "_blank", rel = "noopener noreferrer", "GNU AGPL v3"),
               " with additional terms in ",
               tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge/blob/main/NOTICE",
-                     target = "_blank", "NOTICE")
+                     target = "_blank", rel = "noopener noreferrer", "NOTICE")
             )
           )
         ) # close mainPanel
