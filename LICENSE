@@ -1,5 +1,5 @@
-CValR Column Mapper
-Copyright (C) 2025-2026 Community of Asset Analysts (CAA)
+CAADataBridge (CValR Column Mapper)
+Copyright (C) 2025-2026 CAA-EBV-CO-OP and the CAADataBridge contributors
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU Affero General Public License as published by
@@ -13,6 +13,10 @@ GNU Affero General Public License for more details.
 
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+Additional terms under Section 7(b) and 7(c) of the License (preserved
+attribution and no misrepresentation of origin) are stated in the NOTICE file
+distributed with this program.
 
 ================================================================================
 

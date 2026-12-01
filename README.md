@@ -10,7 +10,7 @@ A standalone Shiny app for mapping CSV columns to standardized field names for r
 
 ## Version
 
-**Version:** 2.4.0
+**Version:** 2.4.0 · **License:** [AGPL-3.0](./LICENSE) with [additional terms](./NOTICE) · **Part of:** [OSASI — the Open Source Appraisal Software Initiative](https://osasi.org)
 
 ## Quick Start
 
@@ -76,21 +76,24 @@ Real estate data comes in many formats from different MLS systems. This tool hel
 - Handle unmapped columns (include or exclude)
 - Export clean, standardized datasets
 
-## License & Community
+## License
 
-This project is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0).
-See [LICENSE](LICENSE) for the full text.
+Released under the [GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE).
 
-**What this means for you:**
-- You are free to use, modify, and share this software
-- If you modify it and make it available over a network, you must share your source code
-- Any derivative works must also be licensed under AGPL-3.0
+You may use, modify, and redistribute this software. Modified versions — including network-deployed instances — must remain under AGPL-3.0 with source available.
 
-**A note from the Community of Asset Analysts (CAA):**
-This tool was built by and for the real estate analyst community. While the AGPL permits
-redistribution, we encourage you to share improvements back through the official CAA
-channels rather than creating independent forks. Community contributions make the tools and the community better for everyone. If you've built something useful on top of this, we'd love to hear
-about it!
+What that means in practice:
+
+- **Use it freely.** Anyone may run, study and modify CAADataBridge, personally or commercially.
+- **Share alike.** If you redistribute it, modified or not, you must provide the complete corresponding source under AGPL-3.0. If you modify it and let others use it over a network (a hosted copy), those users must be offered the source too (AGPL §13).
+- **Keep the notices.** The copyright, licence and no-warranty notices in `NOTICE`, the file headers, the version footer and the About tab must stay with every copy; modified files must say they were changed and when (AGPL §5).
+- **Credit is required, not optional.** Under additional terms adopted per AGPL §7(b) and §7(c) (see `NOTICE`; the licence text itself is `LICENSE`), every copy and every derivative must preserve and display the attribution *"Built on CAADataBridge, an OSASI project — https://osasi.org"* wherever it shows its own name, version or legal notices, and a modified version must not be presented as the original or as endorsed by OSASI, the Community of Asset Analysts (CAA) or CAA-EBV-CO-OP.
+
+**Your own branding is welcome.** You may restyle the app and even rename it — the licence permits modification, and the CSV exports, mapping profiles and reports it produces carry no required notice at all, so your output is entirely yours. Two things stay: the attribution *Built on CAADataBridge, an OSASI project* remains wherever the app shows its own name, version or legal notices (the About tab or version footer is enough), and a rebranded version must not be presented as the original or as endorsed by OSASI or CAA. If you share or host your branded version for others, the same source-sharing rule applies to it.
+
+The names *CAADataBridge*, *CAA* and *OSASI* are not licensed for use on derivative works in a way that suggests endorsement; please rename your fork if it diverges.
+
+**A note from the Community of Asset Analysts (CAA):** this tool was built by and for the real estate analyst community. Improvements shared back through the official CAA channels make the tools and the community better for everyone. If you've built something useful on top of this, we'd love to hear about it!
 
 ---
 ## Features

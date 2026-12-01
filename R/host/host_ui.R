@@ -1,3 +1,11 @@
+# CAADataBridge (CValR Column Mapper)
+# Copyright (C) 2025-2026 CAA-EBV-CO-OP and the CAADataBridge contributors.
+# Part of OSASI, the Open Source Appraisal Software Initiative (https://osasi.org).
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Free software under the GNU AGPL v3 (or later); distributed WITHOUT ANY WARRANTY.
+# Additional terms under AGPL Section 7(b)/(c) (preserved attribution, no misrepresentation
+# of origin) are stated in the NOTICE file; licence text in LICENSE.
+# Source: https://github.com/CAA-EBV-CO-OP/CAADataBridge
 # ============================================================================
 # Host UI - Top-level navigation with App Chooser landing page
 # Modeled after the original CAADataBridge app chooser screen
@@ -211,6 +219,28 @@ host_ui <- page_navbar(
         tags$li("qeML Package: Norm Matloff"),
         tags$li("Sample Data: Bruce Hahn"),
         tags$li("Community: CAA Groups.io")
+      ),
+
+      h4("Licence"),
+      p(
+        "Built on CAADataBridge, an OSASI project - ",
+        tags$a(href = "https://osasi.org", target = "_blank", rel = "noopener noreferrer", "osasi.org",
+               .noWS = "after"),
+        ". This attribution is an additional term of the licence (AGPL Section 7(b)) and must be",
+        " preserved in every copy and derivative. Source: ",
+        tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge", target = "_blank",
+               rel = "noopener noreferrer", "github.com/CAA-EBV-CO-OP/CAADataBridge")
+      ),
+      p(
+        "Copyright (C) 2025-2026 CAA-EBV-CO-OP and the CAADataBridge contributors.",
+        "This program is free software under the ",
+        tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge/blob/main/LICENSE",
+               target = "_blank", rel = "noopener noreferrer", "GNU Affero General Public License v3"),
+        " (or later) and is distributed WITHOUT ANY WARRANTY. Additional terms under AGPL Section 7(b)",
+        " and 7(c) - preserved attribution and no misrepresentation of origin - are stated in the ",
+        tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge/blob/main/NOTICE",
+               target = "_blank", rel = "noopener noreferrer", "NOTICE"),
+        " file."
       ),
 
       div(class = "alert alert-info", role = "alert",
