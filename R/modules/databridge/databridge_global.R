@@ -29,8 +29,6 @@ library(ggplot2)
 library(scales)
 library(readxl)  # used for Excel uploads
 library(readr)   # used for robust CSV I/O (RFC 4180 compliant)
-library(mongolite)  # MongoDB for user profiles and persistent storage
-library(digest)     # Password hashing
 library(shinyjs)    # JavaScript operations for UI show/hide
 
 # ============================================================================
@@ -99,282 +97,6 @@ batch_fuzzy_match <- function(query, choices, score_cutoff = 60) {
   }, error = function(e) {
     warning("[rapidfuzz] Error during matching: ", e$message)
     NULL
-  })
-}
-
-# ============================================================================
-# MONGODB CONNECTION & USER MANAGEMENT
-# ============================================================================
-# MongoDB Atlas connection for user authentication and profile persistence.
-# Connection string should be set via environment variable MONGODB_URI
-# or in a .Renviron file (not committed to git).
-#
-# Collections:
-#   - users: User accounts (username, email, password_hash, created_at)
-#   - profiles: Saved mapping profiles (user_id, profile_name, profile_data, updated_at)
-# ============================================================================
-
-# Get MongoDB connection string from environment
-get_mongodb_uri <- function() {
-
-  uri <- Sys.getenv("MONGODB_URI", "")
-  if (!nzchar(uri)) {
-    # Fallback: try to read from .Renviron in app directory
-    renviron_path <- file.path(getwd(), ".Renviron")
-    if (file.exists(renviron_path)) {
-      readRenviron(renviron_path)
-      uri <- Sys.getenv("MONGODB_URI", "")
-    }
-  }
-  uri
-}
-
-# Create MongoDB connection to a collection
-# Returns NULL if connection fails (allows app to run without MongoDB)
-mongo_connect <- function(collection, db = "caa_clearvalr") {
-  uri <- get_mongodb_uri()
-  if (!nzchar(uri)) {
-    message("MongoDB URI not configured - running in local mode")
-    return(NULL)
-  }
-  tryCatch({
-    mongolite::mongo(collection = collection, db = db, url = uri)
-  }, error = function(e) {
-    message("MongoDB connection failed: ", e$message)
-    NULL
-  })
-}
-
-# Hash password using SHA-256 with salt
-hash_password <- function(password, salt = NULL) {
-  if (is.null(salt)) {
-    salt <- paste0(sample(c(letters, LETTERS, 0:9), 16, replace = TRUE), collapse = "")
-  }
-  hash <- digest::digest(paste0(salt, password), algo = "sha256")
-  paste0(salt, ":", hash)
-}
-
-# Verify password against stored hash
-verify_password <- function(password, stored_hash) {
-  parts <- strsplit(stored_hash, ":", fixed = TRUE)[[1]]
-  if (length(parts) != 2) return(FALSE)
-  salt <- parts[1]
-  expected <- hash_password(password, salt)
-  identical(expected, stored_hash)
-}
-
-# ============================================================================
-# USER AUTHENTICATION FUNCTIONS
-# ============================================================================
-
-#' Create a new user account
-#' @param username Unique username
-#' @param email User email
-#' @param password Plain text password (will be hashed)
-#' @return List with success status and message
-create_user <- function(username, email, password) {
-  users <- mongo_connect("users")
-  if (is.null(users)) {
-    return(list(success = FALSE, message = "Database not available"))
-  }
-  on.exit(users$disconnect(), add = TRUE)
-
-  # Check if username already exists
-  existing <- users$find(sprintf('{"username": "%s"}', username))
-  if (nrow(existing) > 0) {
-    return(list(success = FALSE, message = "Username already exists"))
-  }
-
-  # Check if email already exists
-  existing_email <- users$find(sprintf('{"email": "%s"}', tolower(email)))
-  if (nrow(existing_email) > 0) {
-    return(list(success = FALSE, message = "Email already registered"))
-  }
-
-  # Create user document
-  user_doc <- data.frame(
-    username = username,
-    email = tolower(email),
-    password_hash = hash_password(password),
-    created_at = as.character(Sys.time()),
-    stringsAsFactors = FALSE
-  )
-
-  tryCatch({
-    users$insert(user_doc)
-    list(success = TRUE, message = "Account created successfully")
-  }, error = function(e) {
-    list(success = FALSE, message = paste("Error creating account:", e$message))
-  })
-}
-
-#' Authenticate a user
-#' @param username Username
-#' @param password Plain text password
-#' @return List with success status, message, and user_id if successful
-authenticate_user <- function(username, password) {
-  users <- mongo_connect("users")
-  if (is.null(users)) {
-    return(list(success = FALSE, message = "Database not available"))
-  }
-  on.exit(users$disconnect(), add = TRUE)
-
-  user <- users$find(sprintf('{"username": "%s"}', username))
-  if (nrow(user) == 0) {
-    return(list(success = FALSE, message = "Invalid username or password"))
-  }
-
-  if (!verify_password(password, user$password_hash[1])) {
-    return(list(success = FALSE, message = "Invalid username or password"))
-  }
-
-  list(
-    success = TRUE,
-    message = "Login successful",
-    user_id = user$`_id`[1],
-    username = user$username[1],
-    email = user$email[1]
-  )
-}
-
-# ============================================================================
-# PROFILE STORAGE FUNCTIONS
-# ============================================================================
-
-#' Save a mapping profile to MongoDB
-#' @param user_id User's MongoDB ID
-#' @param profile_name Name for the profile
-#' @param profile_data List containing the profile data (mappings, exclusions, etc.)
-#' @return List with success status and message
-save_profile_to_db <- function(user_id, profile_name, profile_data) {
-  profiles <- mongo_connect("profiles")
-  if (is.null(profiles)) {
-    return(list(success = FALSE, message = "Database not available"))
-  }
-  on.exit(profiles$disconnect(), add = TRUE)
-
-  # Convert profile_data to JSON string for storage
-  profile_json <- jsonlite::toJSON(profile_data, auto_unbox = TRUE)
-
-  # Check if profile with same name exists for this user
-  existing <- profiles$find(sprintf(
-    '{"user_id": "%s", "profile_name": "%s"}',
-    user_id, profile_name
-  ))
-
-  if (nrow(existing) > 0) {
-    # Update existing profile
-    profiles$update(
-      sprintf('{"user_id": "%s", "profile_name": "%s"}', user_id, profile_name),
-      sprintf('{"$set": {"profile_data": %s, "updated_at": "%s"}}',
-              profile_json, as.character(Sys.time()))
-    )
-    return(list(success = TRUE, message = "Profile updated"))
-  } else {
-    # Insert new profile
-    profile_doc <- data.frame(
-      user_id = user_id,
-      profile_name = profile_name,
-      profile_data = as.character(profile_json),
-      created_at = as.character(Sys.time()),
-      updated_at = as.character(Sys.time()),
-      stringsAsFactors = FALSE
-    )
-    profiles$insert(profile_doc)
-    return(list(success = TRUE, message = "Profile saved"))
-  }
-}
-
-#' Load a mapping profile from MongoDB
-#' @param user_id User's MongoDB ID
-#' @param profile_name Name of the profile to load
-#' @return List with success status and profile_data if successful
-load_profile_from_db <- function(user_id, profile_name) {
-  profiles <- mongo_connect("profiles")
-  if (is.null(profiles)) {
-    return(list(success = FALSE, message = "Database not available"))
-  }
-  on.exit(profiles$disconnect(), add = TRUE)
-
-  profile <- profiles$find(sprintf(
-    '{"user_id": "%s", "profile_name": "%s"}',
-    user_id, profile_name
-  ))
-
-  if (nrow(profile) == 0) {
-    return(list(success = FALSE, message = "Profile not found"))
-  }
-
-  # Parse the JSON profile data
-  profile_data <- tryCatch({
-    jsonlite::fromJSON(profile$profile_data[1], simplifyVector = FALSE)
-  }, error = function(e) {
-    NULL
-  })
-
-  if (is.null(profile_data)) {
-    return(list(success = FALSE, message = "Error parsing profile data"))
-  }
-
-  list(success = TRUE, profile_data = profile_data)
-}
-
-#' List all profiles for a user
-#' @param user_id User's MongoDB ID
-#' @return Data frame with profile names and timestamps
-list_user_profiles <- function(user_id) {
-  profiles <- mongo_connect("profiles")
-  if (is.null(profiles)) {
-    return(data.frame(profile_name = character(), updated_at = character()))
-  }
-  on.exit(profiles$disconnect(), add = TRUE)
-
-  result <- profiles$find(
-    sprintf('{"user_id": "%s"}', user_id),
-    fields = '{"profile_name": 1, "updated_at": 1, "_id": 0}'
-  )
-
-  if (nrow(result) == 0) {
-    return(data.frame(profile_name = character(), updated_at = character()))
-  }
-
-  result[order(result$updated_at, decreasing = TRUE), ]
-}
-
-#' Delete a profile from MongoDB
-#' @param user_id User's MongoDB ID
-#' @param profile_name Name of the profile to delete
-#' @return List with success status and message
-delete_profile_from_db <- function(user_id, profile_name) {
-  profiles <- mongo_connect("profiles")
-  if (is.null(profiles)) {
-    return(list(success = FALSE, message = "Database not available"))
-  }
-  on.exit(profiles$disconnect(), add = TRUE)
-
-  result <- profiles$remove(sprintf(
-    '{"user_id": "%s", "profile_name": "%s"}',
-    user_id, profile_name
-  ))
-
-  if (result$removed > 0) {
-    list(success = TRUE, message = "Profile deleted")
-  } else {
-    list(success = FALSE, message = "Profile not found")
-  }
-}
-
-#' Check if MongoDB is available
-#' @return TRUE if connected, FALSE otherwise
-is_mongodb_available <- function() {
-  conn <- mongo_connect("users")
-  if (is.null(conn)) return(FALSE)
-  tryCatch({
-    conn$count()  # Simple operation to verify connection
-    conn$disconnect()
-    TRUE
-  }, error = function(e) {
-    FALSE
   })
 }
 
@@ -691,8 +413,9 @@ assemble_address <- function(data,
       has_prefix <- grepl("^(apt|unit|suite|ste|#|no\\.?|number)\\s*", unit_lower)
       if (!has_prefix) {
         # Check if it's just a number - add # prefix
+        # "#501", not "# 501", the same as join_source_columns()
         if (grepl("^[0-9]+[a-zA-Z]?$", unit)) {
-          unit <- paste("#", unit)
+          unit <- paste0("#", unit)
         }
       }
       street_line <- paste(street_line, unit)
@@ -790,11 +513,115 @@ detect_address_columns <- function(col_names) {
   return(detected)
 }
 
+# Street parts as an Address suggestion. A CRMLS / RESO export has no
+# whole-address column, only StreetNumber, StreetName, StreetSuffix and so on, and the Full Address card
+# showed "Missing" with nothing offered. Tests: tests/test_mapper_address_parts.R.
+
+# The street-number column with the most filled rows. detect_address_columns() takes "StreetNumber" ahead
+# of "StreetNumberNumeric" by name alone; CRMLS fills the first on a handful of rows and the second on all.
+# Ties keep that name order. NULL when no column is a street number.
+filled_street_number_column <- function(dataset, col_names) {
+  best <- NULL
+  best_filled <- -1L
+  remaining <- col_names
+  repeat {
+    candidate <- detect_address_columns(remaining)$street_number
+    if (is.null(candidate)) break
+    filled <- if (candidate %in% names(dataset)) {
+      sum(!is.na(dataset[[candidate]]) & nzchar(trimws(as.character(dataset[[candidate]]))))
+    } else {
+      0L
+    }
+    if (filled > best_filled) {
+      best <- candidate
+      best_filled <- filled
+    }
+    remaining <- setdiff(remaining, candidate)
+  }
+  best
+}
+
+#' Suggest the street-part columns that together make the address
+#'
+#' @param dataset Data frame of the uploaded file
+#' @param usable_cols Column names the Address card may offer (mappable, not excluded)
+#' @return Column names in RESO order (number, direction prefix, name, suffix, direction suffix, unit),
+#'   without the ones that are absent or have no values; character(0) unless both a street number and
+#'   a street name column have values
+suggest_address_components <- function(dataset, usable_cols) {
+  if (is.null(dataset) || !length(usable_cols)) return(character(0))
+
+  detected <- detect_address_columns(usable_cols)
+  detected$street_number <- filled_street_number_column(dataset, usable_cols)
+
+  has_values <- function(col) {
+    !is.null(col) && col %in% names(dataset) &&
+      any(!is.na(dataset[[col]]) & nzchar(trimws(as.character(dataset[[col]]))))
+  }
+  if (!has_values(detected$street_number) || !has_values(detected$street_name)) return(character(0))
+
+  parts <- unlist(detected[c("street_number", "street_dir_prefix", "street_name",
+                             "street_suffix", "street_dir_suffix", "unit_number")], use.names = FALSE)
+  unique(parts[vapply(parts, has_values, logical(1))])
+}
+
+#' Join several source columns into one value per row (the Address merge at finalize)
+#'
+#' Each value is read as text and trimmed on its own, blanks are left out. The earlier apply() over the
+#' rows turned the columns into one text matrix first, which pads a numeric column to a common width:
+#' a numeric StreetNumberNumeric gave " 12 Main St" beside "1204 Oak Ave".
+#' @param data Data frame holding the columns
+#' @param cols Column names, in the order to join
+#' @param sep Separator between the parts
+#' @param unit_cols Columns among `cols` that hold a unit number; their values are written "#501", as the
+#'   Known MLS feed recipes write them. A value that already says what it is ("#5",
+#'   "Unit 5", "Apt 2B", "Ste 100") is left as written.
+#' @return Character vector, one joined value per row
+join_source_columns <- function(data, cols, sep = " ", unit_cols = character(0)) {
+  parts <- lapply(cols, function(col) {
+    vals <- data[[col]]
+    # Numbers as written, never "1e+05"
+    text <- if (is.numeric(vals)) {
+      format(vals, scientific = FALSE, trim = TRUE, drop0trailing = TRUE, digits = 15)
+    } else {
+      as.character(vals)
+    }
+    text <- trimws(text)
+    text[is.na(vals) | is.na(text)] <- ""
+    if (col %in% unit_cols) {
+      bare <- nzchar(text) & !grepl("^(#|apt|apartment|unit|suite|ste|no\\.?|number)", text, ignore.case = TRUE)
+      text[bare] <- paste0("#", text[bare])
+    }
+    text
+  })
+  vapply(seq_len(nrow(data)), function(i) {
+    row_parts <- vapply(parts, function(p) p[i], character(1))
+    paste(row_parts[nzchar(row_parts)], collapse = sep)
+  }, character(1))
+}
+
+#' The unit-number column among the columns joined into an address, or character(0)
+address_unit_columns <- function(cols) {
+  unit <- detect_address_columns(cols)$unit_number
+  if (is.null(unit)) character(0) else unit
+}
+
 # Global thresholds for auto-suggestions and exact matches
 SUGGEST_THRESHOLD <- 65L
 EXACT_MATCH_THRESHOLD <- 95L
 
 # Helper functions
+# Numbers from a column that is either text ("$1,250,000") or already numeric.
+# A numeric column is returned as is: as.character() writes 7000000 as "7e+06", and stripping the
+# non-digits from that gave 706, so whole-million sales drew at $0 on the Price Distribution Histogram
+# and pulled its mean and median down. Text is read exponent-safe first, then with the loose strip.
+to_numeric_loose <- function(x) {
+  if (is.numeric(x)) return(as.numeric(x))
+  x <- gsub("[$,[:space:]]", "", as.character(x)); v <- suppressWarnings(as.numeric(x))
+  loose <- is.na(v) & !is.na(x) & nzchar(x)
+  v[loose] <- suppressWarnings(as.numeric(gsub("[^0-9.-]", "", x[loose]))); v
+}
+
 is_price_ratio_column_name <- function(name) {
   if (is.null(name) || !nzchar(name)) return(FALSE)
 
@@ -1387,7 +1214,7 @@ save_user_synonyms <- function(field_name, synonyms_list) {
   
   # Write back to file
   tryCatch({
-    abs_path <- file.path(getwd(), USER_SYNONYMS_FILE)
+    abs_path <- normalizePath(USER_SYNONYMS_FILE, winslash = "/", mustWork = FALSE)
     message(sprintf("[SYNONYMS] Saving to: %s", abs_path))
     jsonlite::write_json(all_syns, USER_SYNONYMS_FILE, auto_unbox = FALSE, pretty = TRUE)
     

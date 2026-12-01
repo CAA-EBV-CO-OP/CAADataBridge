@@ -276,6 +276,9 @@ databridge_server_logic <- function(input, output, session) {
     # Handle CSV upload
     observeEvent(input$upload_csv, {
       req(input$upload_csv)
+      req(upload_datapath_ok(input$upload_csv$datapath))   # Only real uploads
+      pok <- upload_parse_ok(input$upload_csv$datapath, input$upload_csv$name)   # Unpacked-size check
+      if (!isTRUE(pok)) { showNotification(paste0("File not read: ", attr(pok, "reason"), "."), type = "warning", duration = NULL); return() }
       tryCatch({
         # Support CSV and Excel uploads
         fpath <- input$upload_csv$datapath
@@ -414,6 +417,7 @@ databridge_server_logic <- function(input, output, session) {
             ))
             message(sprintf("REJECTED: CSV has %d conflicting duplicate column(s): %s",
                             length(conflicting_duplicates), paste(conflicting_duplicates, collapse = ", ")))
+            current_dataset(NULL)  # A rejected upload must not leave the previous file loaded
             return()
           }
   
@@ -429,7 +433,7 @@ databridge_server_logic <- function(input, output, session) {
   
             # Count how many columns were removed
             removed_count <- length(cols_to_remove)
-            dupe_details <- paste(sprintf("%s", true_duplicates), collapse = ", ")
+            dupe_details <- htmltools::htmlEscape(paste(true_duplicates, collapse = ", "))   # shown as HTML
   
             showNotification(
               HTML(sprintf(
@@ -735,6 +739,9 @@ databridge_server_logic <- function(input, output, session) {
   
     observeEvent(input$dest_schema_file, {
       req(input$dest_schema_file)
+      req(upload_datapath_ok(input$dest_schema_file$datapath))   # Only real uploads
+      pok <- upload_parse_ok(input$dest_schema_file$datapath, input$dest_schema_file$name)   # Unpacked-size check
+      if (!isTRUE(pok)) { showNotification(paste0("File not read: ", attr(pok, "reason"), "."), type = "warning", duration = NULL); return() }
       tryCatch({
         fpath <- input$dest_schema_file$datapath
         fname <- input$dest_schema_file$name
@@ -1097,7 +1104,7 @@ databridge_server_logic <- function(input, output, session) {
           showNotification(
             HTML(sprintf(
               "<strong>Unique ID Auto-Mapped</strong><br/>Your data has one ID column ('%s'). It has been mapped to <em>ListingKey</em> as your unique identifier.",
-              selected_col
+              htmltools::htmlEscape(selected_col)
             )),
             type = "message",
             duration = 8
@@ -1229,12 +1236,12 @@ databridge_server_logic <- function(input, output, session) {
             # JavaScript to sync radio button selection to Shiny
             tags$script(HTML(sprintf("
               $(document).ready(function() {
-                Shiny.setInputValue('id_unique_choice', '%s');
+                Shiny.setInputValue('id_unique_choice', %s);
                 $('input[name=\"id_unique_choice\"]').on('change', function() {
                   Shiny.setInputValue('id_unique_choice', $(this).val());
                 });
               });
-            ", default_selection)))
+            ", gsub("</", "<\\/", jsonlite::toJSON(default_selection, auto_unbox = TRUE), fixed = TRUE))))   # a column name: JSON-quoted, no </script>
           ),
           footer = tagList(
             actionButton(ns("id_choice_confirm"), "Use Selected Column", class = "btn-primary"),
@@ -1286,7 +1293,7 @@ databridge_server_logic <- function(input, output, session) {
       ui_refresh_trigger(ui_refresh_trigger() + 1)
   
       showNotification(
-        HTML(sprintf("<strong>'%s'</strong> set as unique identifier (ListingKey)", selected_column)),
+        HTML(sprintf("<strong>'%s'</strong> set as unique identifier (ListingKey)", htmltools::htmlEscape(selected_column))),
         type = "message",
         duration = 5
       )
@@ -1590,6 +1597,9 @@ databridge_server_logic <- function(input, output, session) {
     # Handle mapping profile upload
     observeEvent(input$upload_mapping, {
       req(input$upload_mapping)
+      req(upload_datapath_ok(input$upload_mapping$datapath))   # Only real uploads
+      pok <- upload_parse_ok(input$upload_mapping$datapath, input$upload_mapping$name)   # Unpacked-size check
+      if (!isTRUE(pok)) { showNotification(paste0("File not read: ", attr(pok, "reason"), "."), type = "warning", duration = NULL); return() }
   
       tryCatch({
         file_path <- input$upload_mapping$datapath
@@ -1974,7 +1984,7 @@ databridge_server_logic <- function(input, output, session) {
           showNotification(
             HTML(sprintf("<strong>Profile Compatibility:</strong><br/>%d field(s) not recognized and will be skipped:<br/><em>%s</em>",
                         length(unrecognized_fields),
-                        paste(unrecognized_fields, collapse=", "))),
+                        htmltools::htmlEscape(paste(unrecognized_fields, collapse=", ")))),
             type = "warning",
             duration = 10
           )
@@ -3576,11 +3586,24 @@ databridge_server_logic <- function(input, output, session) {
           }
           return(NA)
         }
-  
+
+        # Street parts suggested for Address when no single column was
+        # (a CRMLS / RESO export has StreetNumberNumeric, StreetName, StreetSuffix... and no whole address).
+        # Kept out of suggestion_cache(), whose readers expect one column per target. Columns the user
+        # excluded for Address ("None of These Match") are never offered again.
+        address_parts_suggested <- if (is.null(cache[["Address"]])) {
+          suggest_address_components(
+            current_dataset(),
+            setdiff(all_cols, field_exclusions()[["Address"]] %||% character(0))
+          )
+        } else {
+          character(0)
+        }
+
         group_panels <- lapply(names(logic_target_groups), function(gn) {
           grp <- logic_target_groups[[gn]]
           target_names <- names(grp)
-  
+
           # Apply search filter
           if (nzchar(search_query)) {
             target_names <- Filter(function(tgt) {
@@ -3609,11 +3632,14 @@ databridge_server_logic <- function(input, output, session) {
             suggestion_info <- cache[[tgt]]
             if (!is.null(suggestion_info) && is.list(suggestion_info) && !is.null(suggestion_info$column)) {
               suggestion_info$column
+            } else if (identical(tgt, "Address") && length(address_parts_suggested) > 0) {
+              # Street parts are suggested: filter the card by its first part, not as "Missing"
+              address_parts_suggested[1]
             } else {
               NULL
             }
           }
-  
+
           # No source column = "Missing" (unless auto-derived from decimal baths)
           if (is.null(source_col) || !nzchar(source_col)) {
             # Check if this field will be auto-derived from decimal baths split
@@ -3707,7 +3733,14 @@ databridge_server_logic <- function(input, output, session) {
                 if (is_multi && length(suggested) == 1 && identical(suggested, "")) {
                   suggested <- character(0)
                 }
-  
+
+                # No single-column suggestion for Address: offer the street parts, in order, as the
+                # suggestion (at the threshold score, so it is pre-selected and badged like any other)
+                if (identical(tgt, "Address") && length(suggested) == 0 && length(address_parts_suggested) > 0) {
+                  suggested <- address_parts_suggested
+                  suggestion_score <- SUGGEST_THRESHOLD
+                }
+
                 # Get current selection from input (use isolate to prevent re-rendering loop)
                 current_sel <- isolate(input[[input_id]])
                 loaded_profile <- loaded_mapping_profile()
@@ -4768,6 +4801,10 @@ databridge_server_logic <- function(input, output, session) {
         input_id <- id_for(tgt)
   
         observeEvent(input[[button_id]], {
+          # Only a real click (count > 0). The mapping cards re-render on every selection change, which
+          # rebuilds these buttons with count 0; without this guard that reset re-opened the LAST field
+          # previewed (beta 2026-10-13: choosing Dwelling Type popped up "Full Address -> Address").
+          req(isTRUE(input[[button_id]] > 0))
           # Get the currently selected column for this field
           selected_col <- isolate(input[[input_id]])
   
@@ -4793,6 +4830,11 @@ databridge_server_logic <- function(input, output, session) {
             return()
           }
   
+          # Several columns joined into one field are previewed by the
+          # later observer ("Preview Multi-Column Mapping"), which joins them as finalize does. This one
+          # opened a second window under it whose rows read "12 Main St NA NA".
+          if (length(selected_col) > 1) return()
+
           # Get sample data (first 50 rows, truncate long strings)
           # Handle multiple columns (for fields like Address that can combine columns)
           if (length(selected_col) > 1) {
@@ -4852,6 +4894,7 @@ databridge_server_logic <- function(input, output, session) {
         preview_id <- paste0("preview_unmapped_", make.names(col_name))
   
         observeEvent(input[[preview_id]], {
+          req(isTRUE(input[[preview_id]] > 0))  # real clicks only (re-render resets count to 0)
           # Get sample data
           values <- dataset[[col_name]]
           values_sample <- head(values, 50)
@@ -4894,6 +4937,10 @@ databridge_server_logic <- function(input, output, session) {
     # Get all standard field target names upfront
     all_targets <- unlist(lapply(logic_target_groups, names), use.names = FALSE)
   
+    # (This observer carries the sum-mode preview, e.g. above + below grade sqft shown as a total, so it is
+    #  not a duplicate of the earlier preview observer. It already requires a real click. On a real click
+    #  both observers fire and this later one's modal wins; the earlier one is guarded so re-renders cannot
+    #  pop a ghost preview.)
     lapply(all_targets, function(target_name) {
       preview_id <- paste0("preview_", target_name)
       selector_id <- paste0("map_", target_name)
@@ -5063,16 +5110,12 @@ databridge_server_logic <- function(input, output, session) {
               size = "l"
             ))
           } else {
-            # Concat mode: existing behavior
-            combined_values <- apply(dataset[1:n_preview, valid_cols, drop = FALSE], 1, function(row) {
-              parts <- sapply(row, function(v) {
-                if (is.null(v) || is.na(v)) return("")
-                v_str <- trimws(as.character(v))
-                if (is.na(v_str)) return("")
-                v_str
-              })
-              paste(parts[nzchar(parts)], collapse = " ")
-            })
+            # Concat mode: the same join as finalize, so the preview
+            # shows what will be saved (in the Address join the unit is written "#501")
+            combined_values <- join_source_columns(
+              dataset[seq_len(n_preview), , drop = FALSE], valid_cols, " ",
+              unit_cols = if (identical(target_name, "Address")) address_unit_columns(valid_cols) else character(0)
+            )
   
             showModal(modalDialog(
               title = sprintf("Preview Multi-Column Mapping: %s", target_name),
@@ -5170,7 +5213,8 @@ databridge_server_logic <- function(input, output, session) {
             ),
             footer = tagList(
               actionButton(
-              paste0("confirm_exclude_", target_name),
+              # Ns(), or the click never reaches this module's observer
+              ns(paste0("confirm_exclude_", target_name)),
               "Yes, Exclude These Columns",
               class = "btn-warning"
             ),
@@ -6440,6 +6484,7 @@ databridge_server_logic <- function(input, output, session) {
     # Reactive value to store the mapped data
     mapped_data <- reactiveVal(NULL)
     logic_mapped_data <- reactiveVal(NULL)
+    finalize_count <- reactiveVal(0L)  # Bumped only by a successful finalize
   
     observeEvent(input$show_mappings, {
       mappings <- get_all_selections()
@@ -6616,11 +6661,13 @@ databridge_server_logic <- function(input, output, session) {
               if (!is.null(sep_input)) sep <- as.character(sep_input)
               if (!nzchar(sep)) sep <- " "
   
-              merged_data <- apply(result_data[, source_name, drop = FALSE], 1, function(row) {
-                # Remove empty/NA values and join
-                valid_values <- row[!is.na(row) & nzchar(trimws(as.character(row)))]
-                paste(valid_values, collapse = sep)
-              })
+              # Remove empty/NA values and join (join_source_columns()
+              # trims each value itself; apply() over the rows padded numeric columns with spaces)
+              # (2026-11-15: in the Address join the unit is written "#501")
+              merged_data <- join_source_columns(
+                result_data, source_name, sep,
+                unit_cols = if (identical(target_name, "Address")) address_unit_columns(source_name) else character(0)
+              )
               # Add the merged column
               result_data[[target_name]] <- merged_data
               message(sprintf("✓ Merged '%s' into '%s' with separator '%s'", paste(source_name, collapse = ", "), target_name, sep))
@@ -7142,8 +7189,8 @@ databridge_server_logic <- function(input, output, session) {
       } else if (!is.null(price_col) && !is.null(sqft_col)) {
         tryCatch({
           # Clean commas and currency symbols before converting to numeric
-          price <- as.numeric(gsub("[^0-9.-]", "", as.character(result_data[[price_col]])))
-          sqft <- as.numeric(gsub("[^0-9.-]", "", as.character(result_data[[sqft_col]])))
+          price <- to_numeric_loose(result_data[[price_col]])
+          sqft <- to_numeric_loose(result_data[[sqft_col]])
   
           # Only calculate for valid values (Price > 0 and SqFt > 0)
           valid_mask <- !is.na(price) & !is.na(sqft) & price > 0 & sqft > 0
@@ -7175,8 +7222,8 @@ databridge_server_logic <- function(input, output, session) {
       } else if (!is.null(price_col) && !is.null(lot_col)) {
         tryCatch({
           # Clean commas and currency symbols before converting to numeric
-          price <- as.numeric(gsub("[^0-9.-]", "", as.character(result_data[[price_col]])))
-          lot_size_raw <- as.numeric(gsub("[^0-9.-]", "", as.character(result_data[[lot_col]])))
+          price <- to_numeric_loose(result_data[[price_col]])
+          lot_size_raw <- to_numeric_loose(result_data[[lot_col]])
   
           # Auto-detect units and convert to square feet
           # ≤ 500 = acres (convert to sq ft)
@@ -7383,6 +7430,8 @@ databridge_server_logic <- function(input, output, session) {
       # --- Address Assembly (FullAddress and StreetAddress) ---
       # Auto-detect address component columns in the data
       addr_cols <- detect_address_columns(names(result_data))
+      # Of StreetNumber / StreetNumberNumeric, the one with values
+      addr_cols$street_number <- filled_street_number_column(result_data, names(result_data))
       message(sprintf("Address detection found: %d components (%s)",
                      length(addr_cols),
                      paste(names(addr_cols), collapse = ", ")))
@@ -7701,6 +7750,7 @@ databridge_server_logic <- function(input, output, session) {
       final_data <- reorder_export_columns(final_data)
   
       mapped_data(final_data)
+      finalize_count(isolate(finalize_count()) + 1L)
   
       # Debug output
       message("=== MAPPED DATA SUMMARY ===")
@@ -8922,8 +8972,8 @@ databridge_server_logic <- function(input, output, session) {
                       tags$button(
                         class = "btn btn-warning btn-xs",
                         style = "margin: 2px;",
-                        onclick = sprintf("Shiny.setInputValue('dismiss_flag', {col: '%s', flag: '%s', rand: Math.random()}, {priority: 'event'})",
-                                         gsub("'", "\\\\'", col_name), flag),
+                        onclick = sprintf("Shiny.setInputValue('dismiss_flag', {col: %s, flag: %s, rand: Math.random()}, {priority: 'event'})",
+                                         jsonlite::toJSON(col_name, auto_unbox = TRUE), jsonlite::toJSON(flag, auto_unbox = TRUE)),
                         icon("times"), " ", flag
                       )
                     })
@@ -8942,8 +8992,8 @@ databridge_server_logic <- function(input, output, session) {
                       tags$button(
                         class = "btn btn-default btn-xs",
                         style = "margin: 2px; text-decoration: line-through; opacity: 0.7;",
-                        onclick = sprintf("Shiny.setInputValue('restore_flag', {col: '%s', flag: '%s', rand: Math.random()}, {priority: 'event'})",
-                                         gsub("'", "\\\\'", col_name), flag),
+                        onclick = sprintf("Shiny.setInputValue('restore_flag', {col: %s, flag: %s, rand: Math.random()}, {priority: 'event'})",
+                                         jsonlite::toJSON(col_name, auto_unbox = TRUE), jsonlite::toJSON(flag, auto_unbox = TRUE)),
                         icon("undo"), " ", flag
                       )
                     })
@@ -9243,7 +9293,7 @@ databridge_server_logic <- function(input, output, session) {
       })
   
       # Convert PriceSold to numeric if needed
-      plot_data$PriceSold <- as.numeric(gsub("[^0-9.-]", "", as.character(plot_data$PriceSold)))
+      plot_data$PriceSold <- to_numeric_loose(plot_data$PriceSold)
   
       # Remove any rows that failed conversion
       plot_data <- plot_data[complete.cases(plot_data) & plot_data$PriceSold > 0, ]
@@ -9325,7 +9375,7 @@ databridge_server_logic <- function(input, output, session) {
       }
   
       # Robust numeric conversion: strip currency symbols/commas
-      prices <- as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[price_col]])))
+      prices <- to_numeric_loose(logic_data[[price_col]])
       prices <- prices[!is.na(prices) & prices > 0]
   
       if (length(prices) < 5) {
@@ -9400,7 +9450,7 @@ databridge_server_logic <- function(input, output, session) {
       message(sprintf("[Chart 3] Raw price sample (first 10): %s", paste(raw_prices, collapse = ", ")))
   
       plot_data <- data.frame(
-        Price = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[price_col]]))),
+        Price = to_numeric_loose(logic_data[[price_col]]),
         Neighborhood = as.character(logic_data[[neighborhood_col]]),
         stringsAsFactors = FALSE
       )
@@ -9567,17 +9617,17 @@ databridge_server_logic <- function(input, output, session) {
       if (has_price_per_sqft) {
         # Derived metric already calculated - use it directly
         plot_data <- data.frame(
-          Price = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[price_col %||% "PriceSold"]]))),
-          SqFt = if (!is.null(sqft_col)) as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[sqft_col]]))) else NA_real_,
-          PricePerSqFt = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[DERIVED_METRIC_PRICE_PER_SQFT]]))),
+          Price = to_numeric_loose(logic_data[[price_col %||% "PriceSold"]]),
+          SqFt = if (!is.null(sqft_col)) to_numeric_loose(logic_data[[sqft_col]]) else NA_real_,
+          PricePerSqFt = to_numeric_loose(logic_data[[DERIVED_METRIC_PRICE_PER_SQFT]]),
           stringsAsFactors = FALSE
         )
         plot_data <- plot_data[complete.cases(plot_data) & plot_data$Price > 0 & plot_data$SqFt > 0, ]
       } else {
         # Calculate PricePerSqFt on-the-fly (backward compatibility)
         plot_data <- data.frame(
-          Price = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[price_col]]))),
-          SqFt = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[sqft_col]]))),
+          Price = to_numeric_loose(logic_data[[price_col]]),
+          SqFt = to_numeric_loose(logic_data[[sqft_col]]),
           stringsAsFactors = FALSE
         )
         plot_data <- plot_data[complete.cases(plot_data) & plot_data$Price > 0 & plot_data$SqFt > 0, ]
@@ -9663,16 +9713,16 @@ databridge_server_logic <- function(input, output, session) {
       if (has_price_per_sqft) {
         # Derived metric already calculated - use it directly
         plot_data <- data.frame(
-          SqFt = if (!is.null(sqft_col)) as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[sqft_col]]))) else NA_real_,
-          PricePerSqFt = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[DERIVED_METRIC_PRICE_PER_SQFT]]))),
+          SqFt = if (!is.null(sqft_col)) to_numeric_loose(logic_data[[sqft_col]]) else NA_real_,
+          PricePerSqFt = to_numeric_loose(logic_data[[DERIVED_METRIC_PRICE_PER_SQFT]]),
           stringsAsFactors = FALSE
         )
         plot_data <- plot_data[complete.cases(plot_data) & plot_data$PricePerSqFt > 0 & plot_data$SqFt > 0, ]
       } else {
         # Calculate PricePerSqFt on-the-fly (backward compatibility)
         plot_data <- data.frame(
-          Price = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[price_col]]))),
-          SqFt = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[sqft_col]]))),
+          Price = to_numeric_loose(logic_data[[price_col]]),
+          SqFt = to_numeric_loose(logic_data[[sqft_col]]),
           stringsAsFactors = FALSE
         )
         plot_data <- plot_data[complete.cases(plot_data) & plot_data$Price > 0 & plot_data$SqFt > 0, ]
@@ -9754,8 +9804,8 @@ databridge_server_logic <- function(input, output, session) {
   
       # Prepare data
       plot_data <- data.frame(
-        Price = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[price_col]]))),
-        Bedrooms = as.numeric(gsub("[^0-9.-]", "", as.character(logic_data[[beds_col]]))),
+        Price = to_numeric_loose(logic_data[[price_col]]),
+        Bedrooms = to_numeric_loose(logic_data[[beds_col]]),
         stringsAsFactors = FALSE
       )
   
@@ -10030,6 +10080,7 @@ databridge_server_logic <- function(input, output, session) {
   # Return reactives for host app integration
   return(list(
     mapped_data = reactive({ if (exists("mapped_data")) mapped_data() else NULL }),
-    field_map = reactive({ if (exists("value_source_tracker")) value_source_tracker() else list() })
+    field_map = reactive({ if (exists("value_source_tracker")) value_source_tracker() else list() }),
+    finalized = reactive({ if (exists("finalize_count")) finalize_count() else 0L })
   ))
 } # end databridge_server_logic
