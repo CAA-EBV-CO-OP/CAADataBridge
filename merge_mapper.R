@@ -1,4 +1,11 @@
 #!/usr/bin/env Rscript
+# CAADataBridge (CValR Column Mapper)
+# Copyright (C) 2025-2026 CAA-EBV-CO-OP and the CAADataBridge contributors.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Free software under the GNU AGPL v3 (or later); distributed WITHOUT ANY WARRANTY.
+# Additional terms under AGPL Section 7(b)/(c) (preserved attribution, no misrepresentation
+# of origin) are stated in the NOTICE file; licence text in LICENSE.
+# Source: https://github.com/CAA-EBV-CO-OP/CAADataBridge
 
 # CValR Merge Mapper — lightweight helper to combine two datasets before running the
 # main ColumnMapper app. Upload two files, choose join keys (single or composite),

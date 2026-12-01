@@ -1,3 +1,10 @@
+# CAADataBridge (CValR Column Mapper)
+# Copyright (C) 2025-2026 CAA-EBV-CO-OP and the CAADataBridge contributors.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Free software under the GNU AGPL v3 (or later); distributed WITHOUT ANY WARRANTY.
+# Additional terms under AGPL Section 7(b)/(c) (preserved attribution, no misrepresentation
+# of origin) are stated in the NOTICE file; licence text in LICENSE.
+# Source: https://github.com/CAA-EBV-CO-OP/CAADataBridge
 # DataBridge UI - Extracted from CAADataBridge/ui.R
 # Lines 297-1329 (main app content, excluding login/chooser/nav bar)
 # All input/output IDs should be wrapped in ns() for module namespacing
@@ -1039,9 +1046,19 @@ databridge_ui_content <- function(ns) {
               tags$br(),
               sprintf("Last Updated: %s", APP_VERSION_DATE),
               tags$br(),
-              tags$a(href = "https://github.com/CAA-EBV-CO-OP/ColumnMapperCValR",
+              tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge",
                      target = "_blank",
-                     "GitHub Repository")
+                     "GitHub Repository"),
+              tags$br(),
+              "Built on CAADataBridge, an OSASI project - ",
+              tags$a(href = "https://osasi.org", target = "_blank", "osasi.org"),
+              tags$br(),
+              "Free software under the ",
+              tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge/blob/main/LICENSE",
+                     target = "_blank", "GNU AGPL v3"),
+              " with additional terms in ",
+              tags$a(href = "https://github.com/CAA-EBV-CO-OP/CAADataBridge/blob/main/NOTICE",
+                     target = "_blank", "NOTICE")
             )
           )
         ) # close mainPanel
