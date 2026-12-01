@@ -9,7 +9,7 @@ required_packages <- c(
   "shiny", "bslib", "tidyverse", "shinyjs",
   # DataBridge
   "shinyWidgets", "shinybusy", "DT", "jsonlite", "ggplot2", "scales",
-  "readxl", "readr", "mongolite", "digest",
+  "readxl", "readr",
   # Decision Trees
   "qeML", "gt", "plotly", "lubridate", "writexl", "data.table"
 )
