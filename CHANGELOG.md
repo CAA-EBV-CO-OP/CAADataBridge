@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Licensing: Section 7 attribution terms, matching CValRSketch.** New `NOTICE` file adopts additional terms under AGPL §7(b) (preserved attribution: *Built on CAADataBridge, an OSASI project*) and §7(c) (no misrepresentation of origin). `LICENSE` header renamed to CAADataBridge and points to `NOTICE`. README licence section rewritten to explain the terms and welcome rebranding. Every `.R` file now carries an SPDX/AGPL header referencing `NOTICE` and `LICENSE`; the stale `License: MIT` lines in `global.R` and `databridge_global.R` are gone. The version footer and the About tab show the attribution with links to the licence and notice, and the footer's repository link now points at CAADataBridge instead of the old ColumnMapperCValR repo.
+
 ### Planned
 - Batch processing for multiple CSV files
 - Profile marketplace/sharing platform
