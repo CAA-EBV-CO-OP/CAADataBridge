@@ -11,6 +11,9 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
   # Source helpers (make_inspect_id, get_column_summary, etc.)
   source(file.path("R", "modules", "decision_trees", "dt_helpers.R"), local = TRUE)
 
+  # Text that comes from the loaded data (column names, values) is shown as plain text.
+  h <- function(x) htmltools::htmlEscape(as.character(x))
+
   rv <- reactiveValues(
     adf = NULL,
     adf_transformed = NULL,      # New: Holds the user-modified data
@@ -2632,7 +2635,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
       # (field_classification is shown in a separate UI section)
       if (is.null(field_classification) && length(excluded_cols) > 0) {
         for (col in excluded_cols) {
-          msg <- sprintf("<b>'%s'</b> is excluded from analysis.", col)
+          msg <- sprintf("<b>'%s'</b> is excluded from analysis.", h(col))
 
           issue <- list(
             column_name = col,
@@ -2684,7 +2687,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
         
         # If only 1 unique value, it's constant -> SKIP IT (or Info)
         if (n_unique <= 1) {
-             msg <- sprintf("<b>'%s'</b> is constant (only 1 value). It will be ignored.", col)
+             msg <- sprintf("<b>'%s'</b> is constant (only 1 value). It will be ignored.", h(col))
              issues$info <- c(issues$info, list(msg))
              next
         }
@@ -2777,7 +2780,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
           # Only suggest FACTOR if cardinality is reasonable.
           # If it has > 50 unique values and is NOT numeric, it's likely a mess or free text.
           if (n_unique > 50) {
-             msg <- sprintf("<b>'%s'</b> is text with high cardinality (%d unique values).<br><small>Too many levels for a Factor. Consider excluding or cleaning.</small>", col, n_unique)
+             msg <- sprintf("<b>'%s'</b> is text with high cardinality (%d unique values).<br><small>Too many levels for a Factor. Consider excluding or cleaning.</small>", h(col), n_unique)
              issues$warnings <- c(issues$warnings, list(msg))
              next # Skip generating an "Action" for this
           }
@@ -2808,7 +2811,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
         }
 
         # Main message with Badge
-        msg <- sprintf("<b>'%s'</b> %s<br><small>%s</small>", col, assessment_badge, suggestion_text)
+        msg <- sprintf("<b>'%s'</b> %s<br><small>%s</small>", h(col), assessment_badge, suggestion_text)
         
         # Create a structured issue object
         issue <- list(
@@ -2834,7 +2837,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
       if (!is.numeric(data[[response_var]]) && !is.factor(data[[response_var]])) {
         msg <- sprintf("<b>Response variable '%s'</b> is type '%s'.<br>
           <b>Required:</b> Must be numeric (regression) or factor (classification)",
-          response_var, class(data[[response_var]])[1])
+          h(response_var), class(data[[response_var]])[1])
         issues$errors <- c(issues$errors, list(msg))
       }
     }
@@ -2850,7 +2853,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
           <b>Impact:</b> Essentially a unique ID - will cause severe overfitting.<br>
           <b>Recommended:</b> Remove this variable (tree will memorize, not learn).<br>
           <small>Alternative: Extract meaningful features (e.g., category, region)</small>",
-          col, n_levels, n_rows, cardinality_ratio * 100)
+          h(col), n_levels, n_rows, cardinality_ratio * 100)
           
         issue <- list(
           column_name = col,
@@ -2892,7 +2895,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
         msg <- sprintf("<b>Response variable '%s'</b> appears to be Numeric (e.g., Price) but is formatted as Text/Category.<br>
           <b>Impact:</b> Model treats this as a Classification problem with %d unique classes (too many!).<br>
           <b>Solution:</b> Convert to Numeric immediately.",
-          response_var, nlevels(col_data))
+          h(response_var), nlevels(col_data))
           
         issue <- list(
           column_name = response_var,
@@ -2920,7 +2923,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
           msg <- sprintf("<b>Minority class '%s'</b> has only %d observations.<br>
             <b>Impact:</b> Insufficient for reliable learning (need 30+ per class).<br>
             <b>Recommended:</b> Collect more data for this class",
-            min_class_name, min_class_count)
+            h(min_class_name), min_class_count)
           issues$errors <- c(issues$errors, list(msg))
         }
       }
@@ -2937,7 +2940,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
         msg <- sprintf("<b>'%s'</b> has %.1f%% missing values (%d of %d rows).<br>
           <b>Impact:</b> qeDT will randomly assign at splits (non-deterministic, poor splits).<br>
           <b>Options:</b> Exclude this variable, or accept random splitting.",
-          col, missing_pct, missing_count, n_rows)
+          h(col), missing_pct, missing_count, n_rows)
           
         issue <- list(
           column_name = col,
@@ -2953,7 +2956,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
       } else if (missing_pct > 5 && missing_pct <= 20) {
         msg <- sprintf("<b>'%s'</b> has %.1f%% missing values (%d of %d rows).<br>
           <small>Moderate missing data - qeDT will use random splitting for these cases</small>",
-          col, missing_pct, missing_count, n_rows)
+          h(col), missing_pct, missing_count, n_rows)
           
         issue <- list(
           column_name = col,
@@ -2980,7 +2983,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
             <b>Action:</b> qeDT will automatically remove these rows.<br>
             <b>Result:</b> Effective sample size: %d → %d rows<br>
             <small>⚠ If missingness correlates with predictors, model may be biased</small>",
-            response_var, response_missing, response_missing_pct, n_rows, remaining_rows)
+            h(response_var), response_missing, response_missing_pct, n_rows, remaining_rows)
           issues$warnings <- c(issues$warnings, list(msg))
         } else {
           msg <- sprintf("<b>Response variable</b> has %d missing values (%.1f%%).<br>
@@ -3040,8 +3043,8 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
           &nbsp;&nbsp;3. Undersample majority class<br>
           &nbsp;&nbsp;4. Collect more '%s' cases (need ~30+ for learning)<br>
           <small>Current '%s' count: %d cases</small>",
-          max_class_pct, min_class_pct, majority_class, minority_class,
-          minority_class, minority_class, minority_count)
+          max_class_pct, min_class_pct, h(majority_class), h(minority_class),
+          h(minority_class), h(minority_class), minority_count)
         issues$warnings <- c(issues$warnings, list(msg))
       } else if (max_class_pct > 80) {
         msg <- sprintf("<b>Moderately imbalanced response:</b> %.1f%% / %.1f%%<br>
@@ -3064,7 +3067,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
           <b>Impact:</b> Overfitting risk, computationally expensive (%.0f possible splits).<br>
           <b>Options:</b> Exclude variable, or group rare levels manually.<br>
           <small>%d levels appear ≤5 times (candidates for grouping)</small>",
-          col, n_levels, 2^(n_levels-1)-1, rare_levels)
+          h(col), n_levels, 2^(n_levels-1)-1, rare_levels)
           
         issue <- list(
           column_name = col,
@@ -3080,7 +3083,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
       } else if (cardinality_ratio <= 0.8 && n_levels > 20) {
         msg <- sprintf("<b>'%s'</b> has %d levels (moderate-high cardinality).<br>
           <small>Consider grouping rare levels if overfitting occurs</small>",
-          col, n_levels)
+          h(col), n_levels)
           
         issue <- list(
           column_name = col,
@@ -3104,7 +3107,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
         if (unique_vals == 1) {
           msg <- sprintf("<b>'%s'</b> is constant (all values = %s).<br>
             <small>Tree will ignore (no information). Optional: Remove for clarity</small>",
-            col, unique(data[[col]])[1])
+            h(col), h(unique(data[[col]])[1]))
           issues$info <- c(issues$info, list(msg))
         }
       } else if (is.factor(data[[col]])) {
@@ -3114,7 +3117,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
           dominant_level <- names(level_freq)[which.max(level_freq)]
           msg <- sprintf("<b>'%s'</b> is near-constant (%.1f%% = '%s').<br>
             <small>Tree will likely ignore. Optional: Remove or investigate data quality</small>",
-            col, max_freq * 100, dominant_level)
+            h(col), max_freq * 100, h(dominant_level))
           issues$info <- c(issues$info, list(msg))
         }
       }
@@ -3140,7 +3143,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
               &nbsp;&nbsp;• More interpretable splits<br>
               &nbsp;&nbsp;• Less overfitting risk<br>
               Example: data$%s <- ordered(data$%s, levels=c(...))</small>",
-              col, n_levels, speedup, col, col)
+              h(col), n_levels, speedup, h(col), h(col))
             issues$info <- c(issues$info, list(msg))
           }
         }
@@ -4162,7 +4165,8 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
           render = JS(
             "function(data, type, row, meta) {",
             "  if (type === 'display' && data != null && data.length > 50) {",
-            "    return '<span title=\"' + data + '\">' + data.substr(0, 50) + '...</span>';",
+            "    var plain = $('<textarea/>').html(data).text();",
+            "    return $('<span/>').attr('title', plain).text(plain.substr(0, 50) + '...').prop('outerHTML');",
             "  }",
             "  return data;",
             "}"
@@ -4187,7 +4191,7 @@ dt_server_logic <- function(input, output, session, mapped_data = NULL) {
         )
       ),
       rownames = FALSE,
-      escape = FALSE  # Allow HTML rendering for tooltips
+      escape = TRUE  # cells are plain text; the tooltip span above is built from plain text
     )
   })
 
