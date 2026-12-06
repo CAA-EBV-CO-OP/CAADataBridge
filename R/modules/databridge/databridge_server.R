@@ -434,7 +434,7 @@ databridge_server_logic <- function(input, output, session) {
             showNotification(
               HTML(sprintf(
                 "<strong>Duplicate Columns Removed</strong><br/>Removed %d duplicate column(s) with identical data: <em>%s</em>",
-                removed_count, dupe_details
+                removed_count, htmltools::htmlEscape(dupe_details)
               )),
               type = "message",
               duration = 8
@@ -1097,7 +1097,7 @@ databridge_server_logic <- function(input, output, session) {
           showNotification(
             HTML(sprintf(
               "<strong>Unique ID Auto-Mapped</strong><br/>Your data has one ID column ('%s'). It has been mapped to <em>ListingKey</em> as your unique identifier.",
-              selected_col
+              htmltools::htmlEscape(selected_col)
             )),
             type = "message",
             duration = 8
@@ -1229,12 +1229,12 @@ databridge_server_logic <- function(input, output, session) {
             # JavaScript to sync radio button selection to Shiny
             tags$script(HTML(sprintf("
               $(document).ready(function() {
-                Shiny.setInputValue('id_unique_choice', '%s');
+                Shiny.setInputValue('id_unique_choice', %s);
                 $('input[name=\"id_unique_choice\"]').on('change', function() {
                   Shiny.setInputValue('id_unique_choice', $(this).val());
                 });
               });
-            ", default_selection)))
+            ", gsub("<", "\\u003c", jsonlite::toJSON(as.character(default_selection)[1], auto_unbox = TRUE), fixed = TRUE))))
           ),
           footer = tagList(
             actionButton(ns("id_choice_confirm"), "Use Selected Column", class = "btn-primary"),
@@ -1286,7 +1286,7 @@ databridge_server_logic <- function(input, output, session) {
       ui_refresh_trigger(ui_refresh_trigger() + 1)
   
       showNotification(
-        HTML(sprintf("<strong>'%s'</strong> set as unique identifier (ListingKey)", selected_column)),
+        HTML(sprintf("<strong>'%s'</strong> set as unique identifier (ListingKey)", htmltools::htmlEscape(selected_column))),
         type = "message",
         duration = 5
       )
@@ -1539,21 +1539,6 @@ databridge_server_logic <- function(input, output, session) {
     # Next step button switch to Decision Trees
     observeEvent(input$launch_decision_trees, {
       launch_decision_trees_handler()
-    })
-  
-    # Nav bar switch to Report Forms
-    observeEvent(input$switch_to_reports, {
-      # Launch ReportForms Streamlit app in background on port 8502
-      reports_path <- "C:/GitRepos/ReportForms"
-      cmd <- sprintf('start /B "" cmd /c "cd /d %s && python -m streamlit run app.py --server.port 8502 --server.headless true"', reports_path)
-      shell(cmd, wait = FALSE)
-  
-      # Redirect after a short delay to let it start
-      shinyjs::runjs("
-        setTimeout(function() {
-          window.location.href = 'http://localhost:8502';
-        }, 2000);
-      ")
     })
   
     # Conditional UI for profile upload
@@ -1974,7 +1959,7 @@ databridge_server_logic <- function(input, output, session) {
           showNotification(
             HTML(sprintf("<strong>Profile Compatibility:</strong><br/>%d field(s) not recognized and will be skipped:<br/><em>%s</em>",
                         length(unrecognized_fields),
-                        paste(unrecognized_fields, collapse=", "))),
+                        htmltools::htmlEscape(paste(unrecognized_fields, collapse=", ")))),
             type = "warning",
             duration = 10
           )
